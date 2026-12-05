@@ -64,6 +64,10 @@ Damage_Distribution['B_4'] = 5.78                               # Darkness Aura
 Damage_Distribution['C_1'] = 4.85                               # Dead Space
 Damage_Distribution['C_2'] = 1                                  # Ascent, if skill lv0 write down BA as if lv1
 
+Damage_Distribution['C_3a'] = Damage_Distribution['A_4a']       # C_3 part matching A_4a
+Damage_Distribution['C_3b'] = Damage_Distribution['A_3b']       # C_3 part matching A_3b
+Damage_Distribution['C_3c'] = 1.2                               # C_3 standalone part
+
 Damage_Distribution['D_1'] = 4.5                                # Sol Hectate, if skill lv0 write down BA as if lv1
 
 Damage_Distribution['E_1'] = 0.56                               # Common Occupation, if skill lv0 write down BA as if lv1
@@ -80,6 +84,7 @@ Level_Distribution = {
     'B_4_Level': 0,
     'C_1_Level': 1,
     'C_2_Level': 0,
+    'C_3_Level': 0,
     'D_1_Level': 0,
     'E_1_Level': 0
 }
@@ -177,6 +182,21 @@ def Fill_Boost(List,ID,Aux,Val,Start,End):
             elif (i+1) == 30:
                 CAux     = (1-Base_Numbers['Boss_Def']*(1-Base_Numbers['IED'])*(1-.4))/(1-Base_Numbers['Boss_Def']*(1-Base_Numbers['IED'])) * (1 + Base_Numbers['Damage'] + .2) / (1 + Base_Numbers['Damage'])
                 List[i]  = Val * round((12*12*(580+(i+1)*111)+16*15*(759+(i+1)*150))/(12*12*(580+(1)*111)+16*15*(759+(1)*150)) * Aux * CAux,sig_fig)
+        elif ID == "C_3a":
+            # C_3 first part: enhanced EE shock additional effect, 3 cast out of 15 get a boost
+            current = (1+3/15)*(396 + 16*(i+1))*9 + (707 + 28)
+            base = (396 + 16*1)*9 + (707 + 28)
+            List[i] = ((current/base) * Aux - 1) * Val
+        elif ID == "C_3b":
+            # Punishment part get a 30/120s boost of triple damage so 1.75x
+            current = 1.75 * (205 + 11*(i+1))
+            base = 223
+            List[i] = ((current/base) * Aux - 1) * Val
+        elif ID == "C_3c":
+            # C_3 standalone part scales from its level-1 rate to 748 at level 30.
+            current = 448 + 10*(i+1)
+            base = 448 + 10
+            List[i] = ((current/base) * Aux - 1) * Val
         elif ID == "D_1":
             D_p0a = round((172 + 1 * 11)*4*6*60, sig_fig)
             D_p0b = round(((356 + 1 *24)*8) + ((334 + 1 * 22)*4*4) + ((379+1*26)*7*7), sig_fig)
@@ -260,8 +280,8 @@ def Reverter_Multi(Value,Level_a,List_a,Level_b,List_b):
     A = 1
     if Level_a > 0:
         A += List_a[Level_a-1]
-        if Level_b > 0:
-            A += List_b[Level_b-1]
+    if Level_b > 0:
+        A += List_b[Level_b-1]
     B = Value / A
     C = Value - B
     return B, C
@@ -281,6 +301,32 @@ def GiveMeCleanValues(Main,Stat_Values,Main_Multi,Alt_Multi,Current,Level,Type):
         else:
             Clean_Value = Current - Stat_Values[Type] * Alt_Multi[Level]
     return Clean_Value
+
+def Estimate_Final_BA(Damage_Distribution, BoostArrays):
+    """Estimate final BA per damage source with overlapping core components combined."""
+    return {
+        'Gungnir': Damage_Distribution['A_1'] + BoostArrays['A_1'][-1] + BoostArrays['A_2a'][-1],
+        'Nightshade': Damage_Distribution['A_2b'] + BoostArrays['A_2b'][-1] + BoostArrays['A_4b'][-1],
+        'Impale': Damage_Distribution['A_2c'] + BoostArrays['A_2c'][-1],
+        'EE Revenge': Damage_Distribution['A_3a'] + BoostArrays['A_3a'][-1] + BoostArrays['A_4c'][-1],
+        'EE Punishment': Damage_Distribution['A_3b'] + BoostArrays['A_3b'][-1] + BoostArrays['A_4d'][-1],
+        'Final Attack': Damage_Distribution['A_3c'] + BoostArrays['A_3c'][-1],
+        'EE Shock': Damage_Distribution['A_4a'] + BoostArrays['A_4a'][-1],
+        'B_1': Damage_Distribution['B_1'] + BoostArrays['B_1'][-1],
+        'B_2': Damage_Distribution['B_2'] + BoostArrays['B_2'][-1],
+        'B_3': Damage_Distribution['B_3'] + BoostArrays['B_3'][-1],
+        'B_4': Damage_Distribution['B_4'] + BoostArrays['B_4'][-1],
+        'C_1': BoostArrays['C_1'][-1],
+        'C_2': BoostArrays['C_2'][-1],
+        'C_3': (
+            Damage_Distribution['C_3a'] + BoostArrays['C_3a'][-1]
+            + Damage_Distribution['C_3b'] + BoostArrays['C_3b'][-1]
+            + Damage_Distribution['C_3c'] + BoostArrays['C_3c'][-1]
+        ),
+        'D_1': BoostArrays['D_1'][-1],
+        'E_1': BoostArrays['E_1'][-1],
+    }
+
 
 def sum_entries_up_to_number(lst, num):
     # Use list slicing to get the sublist from index 0 to num
@@ -308,6 +354,7 @@ def Run_Main():
         C_cost = [100,30,35,40,45,50,55,60,65,200,80,90,100,110,120,130,140,150,160,350,170,180,190,200,210,220,230,240,250,500] # Origin/Ascent
         D_cost = [125,38,44,50,57,63,69,75,82,300,110,124,138,152,165,179,193,207,220,525,234,248,262,275,289,303,317,330,344,750] # Sol Hectate
         E_cost = [90,25,30,35,40,45,50,55,60,180,73,81,90,98,107,115,124,132,141,315,151,160,170,179,189,198,208,217,227,450] # Common Occupation
+        C_3_cost = [140,21,26,30,34,38,43,47,51,142,62,69,77,83,91,98,105,112,120,252,128,136,145,152,161,168,177,184,193,357] # Skill 3
     else:
         #Energy cost stuff
         A_cost = [3,1,1,1,1,1,1,2,2,5,2,2,2,2,2,2,2,2,3,8,3,3,3,3,3,3,3,3,4,10]
@@ -315,6 +362,7 @@ def Run_Main():
         C_cost = [5,1,1,1,2,2,2,3,3,10,3,3,4,4,4,4,4,4,5,15,5,5,5,5,5,6,6,6,7,20]
         D_cost = [7,2,2,2,3,3,3,5,5,14,5,5,6,6,6,6,6,6,7,17,7,7,7,7,7,9,9,9,10,20]
         E_cost = [4,1,1,1,2,2,2,3,3,9,3,3,3,3,4,4,4,4,4,14,4,5,5,5,5,5,5,5,6,18]
+        C_3_cost = [7,1,1,1,1,2,2,2,2,8,2,2,3,3,3,3,3,3,3,12,4,4,4,4,4,4,5,5,5,14]
 
     A_1_boost   = 30 * [0]
     A_2a_boost   = 30 * [0]
@@ -336,6 +384,10 @@ def Run_Main():
     B_4_boost   = 30 * [0]
     C_1_boost   = 30 * [0]
     C_2_boost   = 30 * [0]
+    C_3a_boost  = 30 * [0]
+    C_3b_boost  = 30 * [0]
+    C_3c_boost  = 30 * [0]
+    C_3_boost   = 30 * [0]
     D_1_boost   = 30 * [0]
     E_1_boost   = 30 * [0]
 
@@ -349,6 +401,8 @@ def Run_Main():
         'B_3'   :   0,
         'B_4'   :   0,
         'C_1'   :   0,
+        'C_2'   :   0,
+        'C_3'   :   0,
         'D_1'   :   0,
         'E_1'   :   0
         }
@@ -362,6 +416,8 @@ def Run_Main():
         'B_3'   :   0,
         'B_4'   :   0,
         'C_1'   :   0,
+        'C_2'   :   0,
+        'C_3'   :   0,
         'D_1'   :   0,
         'E_1'   :   0
         }
@@ -396,6 +452,10 @@ def Run_Main():
         Bmod_2  = Damage_Distribution['B_2'] / ( 1 + Damage_Distribution['C_1'])
         Bmod_3  = Damage_Distribution['B_3'] / ( 1 + Damage_Distribution['C_1'])
         Bmod_4  = Damage_Distribution['B_4'] / ( 1 + Damage_Distribution['C_1'])
+
+        Cmod_3a = Damage_Distribution['C_3a'] / (1 + Damage_Distribution['C_1'])
+        Cmod_3b = Damage_Distribution['C_3b'] / (1 + Damage_Distribution['C_1'])
+        Cmod_3c = Damage_Distribution['C_3c'] / (1 + Damage_Distribution['C_1'])
         
         # in the original script A_1 is for Gungnir(Dark Knight) which has a IED boost component
         # The "Aux" values are multipliers that are meant to compensate for these extra features
@@ -410,6 +470,7 @@ def Run_Main():
         B_4_Aux         = 1
         C_1_Aux         = 1
         C_2_Aux         = 1
+        C_3_Aux         = 1
         D_1_Aux         = 1
         E_1_Aux         = 1
         
@@ -438,6 +499,10 @@ def Run_Main():
         
         C_1_boost = Fill_Boost(C_1_boost,"C_1",C_1_Aux ,Damage_Distribution['C_1']    ,0  ,len(C_cost))
         C_2_boost = Fill_Boost(C_2_boost,"C_2",C_2_Aux ,Damage_Distribution['C_2']    ,0  ,len(C_cost))
+        C_3a_boost = Fill_Boost(C_3a_boost,"C_3a",C_3_Aux,Cmod_3a,0,len(C_3_cost))
+        C_3b_boost = Fill_Boost(C_3b_boost,"C_3b",C_3_Aux,Cmod_3b,0,len(C_3_cost))
+        C_3c_boost = Fill_Boost(C_3c_boost,"C_3c",C_3_Aux,Cmod_3c,0,len(C_3_cost))
+        C_3_boost = [sum(values) for values in zip(C_3a_boost,C_3b_boost,C_3c_boost)]
 
         D_1_boost = Fill_Boost(D_1_boost,"D_1",D_1_Aux ,Damage_Distribution['D_1']    ,0  ,len(D_cost))
 
@@ -460,6 +525,9 @@ def Run_Main():
         print('B_4 Base :' + str(round(Bmod_4,5)))
         print('C_1 Base :' + str(round(C_1,5)))
         print('C_2 Base :' + str(round(C_2,5)))
+        print('C_3a Base :' + str(round(Cmod_3a,5)))
+        print('C_3b Base :' + str(round(Cmod_3b,5)))
+        print('C_3c Base :' + str(round(Cmod_3c,5)))
         print('D_1 Base :' + str(round(Damage_Distribution['D_1'],5)))
         print('E_1 Base :' + str(round(Damage_Distribution['E_1'],5)))
     else:
@@ -473,6 +541,7 @@ def Run_Main():
         B_4_Aux         = 1
         C_1_Aux         = 1
         C_2_Aux         = 1
+        C_3_Aux         = 1
         D_1_Aux         = 1
         E_1_Aux         = 1
         # if there is a C_1 level then the Mod values are just the damage distribution values since they are already being boosted by C_1
@@ -499,6 +568,9 @@ def Run_Main():
         C_1_Multi_boost = Fill_Boost(C_1_boost,"C_1",C_1_Aux ,1 ,0  ,len(C_cost))
         C_1_Multi_boost = [x - C_1_Multi_boost[0] for x in C_1_Multi_boost]
         C_2_Multi_boost = Fill_Boost(C_2_boost,"C_2",C_2_Aux ,1 ,0  ,len(C_cost))
+        C_3a_Multi_boost = Fill_Boost(C_3a_boost,"C_3a",C_3_Aux,1,0,len(C_3_cost))
+        C_3b_Multi_boost = Fill_Boost(C_3b_boost,"C_3b",C_3_Aux,1,0,len(C_3_cost))
+        C_3c_Multi_boost = Fill_Boost(C_3c_boost,"C_3c",C_3_Aux,1,0,len(C_3_cost))
 
         D_1_Multi_boost = Fill_Boost(D_1_boost,"D_1",D_1_Aux ,1 ,0  ,len(D_cost))
 
@@ -527,11 +599,14 @@ def Run_Main():
 
         Revert_C_1   ,Delta_C_1  = Reverter(Damage_Distribution['C_1'],Level_Distribution['C_1_Level'],C_1_Multi_boost)
         Revert_C_2   ,Delta_C_2  = Reverter(Damage_Distribution['C_2'],Level_Distribution['C_2_Level'],C_2_Multi_boost)
+        Revert_C_3a  ,Delta_C_3a = Reverter_Multi(Damage_Distribution['C_3a'],Level_Distribution['A_4_Level'],A_4a_Multi_boost,Level_Distribution['C_3_Level'],C_3a_Multi_boost)
+        Revert_C_3b  ,Delta_C_3b = Reverter_Multi(Damage_Distribution['C_3b'],Level_Distribution['A_3_Level'],A_3b_Multi_boost,Level_Distribution['C_3_Level'],C_3b_Multi_boost)
+        Revert_C_3c  ,Delta_C_3c = Reverter(Damage_Distribution['C_3c'],Level_Distribution['C_3_Level'],C_3c_Multi_boost)
 
         Revert_D_1   ,Delta_D_1  = Reverter(Damage_Distribution['D_1'],Level_Distribution['D_1_Level'],D_1_Multi_boost)
         Revert_E_1   ,Delta_E_1  = Reverter(Damage_Distribution['E_1'],Level_Distribution['E_1_Level'],E_1_Multi_boost)
             
-        Delta_T = Delta_A_1 + Delta_A_2b + Delta_A_2c + Delta_A_3a + Delta_A_3b + Delta_A_3c + Delta_A_4a + Delta_B_1 + Delta_B_2 + Delta_B_3 + Delta_B_4 + Delta_C_1 + Delta_C_2 + Delta_D_1 + Delta_E_1
+        Delta_T = Delta_A_1 + Delta_A_2b + Delta_A_2c + Delta_A_3a + Delta_A_3b + Delta_A_3c + Delta_A_4a + Delta_B_1 + Delta_B_2 + Delta_B_3 + Delta_B_4 + Delta_C_1 + Delta_C_2 + Delta_C_3a + Delta_C_3b + Delta_C_3c + Delta_D_1 + Delta_E_1
 
         # Rebugging script to check if the revert values are correct
         #for i in range(len(D_1_Multi_boost)):
@@ -567,6 +642,9 @@ def Run_Main():
         Bmod_4  = Revert_Bmod_4 * ( 1 + Delta_T )
         C_1     = Revert_C_1 * ( 1 + Delta_T )
         Cmod_2     = Revert_C_2 * ( 1 + Delta_T )
+        Cmod_3a = Revert_C_3a * (1 + Delta_T)
+        Cmod_3b = Revert_C_3b * (1 + Delta_T)
+        Cmod_3c = Revert_C_3c * (1 + Delta_T)
         Dmod_1     = Revert_D_1 * ( 1 + Delta_T )
         Emod_1     = Revert_E_1 * ( 1 + Delta_T )
 
@@ -595,6 +673,10 @@ def Run_Main():
 
         C_1_boost = Fill_Boost(C_1_boost,"C_1",C_1_Aux ,Damage_Distribution['C_1']    ,0  ,len(C_cost))
         C_2_boost = Fill_Boost(C_2_boost,"C_2",C_2_Aux ,Cmod_2    ,0  ,len(C_cost))
+        C_3a_boost = Fill_Boost(C_3a_boost,"C_3a",C_3_Aux,Cmod_3a,0,len(C_3_cost))
+        C_3b_boost = Fill_Boost(C_3b_boost,"C_3b",C_3_Aux,Cmod_3b,0,len(C_3_cost))
+        C_3c_boost = Fill_Boost(C_3c_boost,"C_3c",C_3_Aux,Cmod_3c,0,len(C_3_cost))
+        C_3_boost = [sum(values) for values in zip(C_3a_boost,C_3b_boost,C_3c_boost)]
 
         D_1_boost = Fill_Boost(D_1_boost,"D_1",D_1_Aux ,Dmod_1    ,0  ,len(D_cost))
         E_1_boost = Fill_Boost(E_1_boost,"E_1",E_1_Aux ,Emod_1    ,0  ,len(E_cost))
@@ -621,6 +703,9 @@ def Run_Main():
         print('B_4 Base :' + str(round(Bmod_4,5)))
         print('C_1 Base :' + str(round(C_1,5)))
         print('C_2 Base :' + str(round(Cmod_2,5)))
+        print('C_3a Base :' + str(round(Cmod_3a,5)))
+        print('C_3b Base :' + str(round(Cmod_3b,5)))
+        print('C_3c Base :' + str(round(Cmod_3c,5)))
         print('D_1 Base :' + str(round(Dmod_1,5)))  
         print('E_1 Base :' + str(round(Emod_1,5)))
 
@@ -647,6 +732,8 @@ def Run_Main():
         BoostArray['C_1'] = C_1
     if Level_Distribution['C_2_Level'] != 0:
         BoostArray['C_2'] = C_2_boost[Level_Distribution['C_2_Level']-1]
+    if Level_Distribution['C_3_Level'] != 0:
+        BoostArray['C_3'] = C_3_boost[Level_Distribution['C_3_Level']-1]
     if Level_Distribution['D_1_Level'] != 0:
         BoostArray['D_1'] = D_1_boost[Level_Distribution['D_1_Level']-1]
     if Level_Distribution['E_1_Level'] != 0:
@@ -674,36 +761,39 @@ def Run_Main():
         CostArray['C_1'] = 0
     if Level_Distribution['C_2_Level'] != 0:
         CostArray['C_2'] = sum_entries_up_to_number(C_cost,Level_Distribution['C_2_Level'] - 1)
+    if Level_Distribution['C_3_Level'] != 0:
+        CostArray['C_3'] = sum_entries_up_to_number(C_3_cost,Level_Distribution['C_3_Level'] - 1)
     if Level_Distribution['D_1_Level'] != 0:
         CostArray['D_1'] = sum_entries_up_to_number(D_cost,Level_Distribution['D_1_Level'] - 1)
     if Level_Distribution['E_1_Level'] != 0:    
         CostArray['E_1'] = sum_entries_up_to_number(E_cost,Level_Distribution['E_1_Level'] - 1)
 
-    PotentialBoostArray = {
-        'A_1': A_1_boost[-1],
-        'A_2': A_2_boost[-1],
-        'A_3': A_3_boost[-1],
-        'A_4': A_4_boost[-1],
-        'B_1': B_1_boost[-1],
-        'B_2': B_2_boost[-1],
-        'B_3': B_3_boost[-1],
-        'B_4': B_4_boost[-1],
-        'C_1': C_1_boost[-1],
-        'C_2': C_2_boost[-1],
-        'D_1': D_1_boost[-1],
-        'E_1': E_1_boost[-1]
-    }
+    #PotentialBoostArray = {
+    #    'A_1': A_1_boost[-1],
+    #    'A_2': A_2_boost[-1],
+    #    'A_3': A_3_boost[-1],
+    #    'A_4': A_4_boost[-1],
+    #    'B_1': B_1_boost[-1],
+    #    'B_2': B_2_boost[-1],
+    #    'B_3': B_3_boost[-1],
+    #    'B_4': B_4_boost[-1],
+    #    'C_1': C_1_boost[-1],
+    #    'C_2': C_2_boost[-1],
+    #    'C_3': C_3_boost[-1],
+    #    'D_1': D_1_boost[-1],
+    #    'E_1': E_1_boost[-1]
+    #}
+    #print('')
+    #for key in PotentialBoostArray:
+    #    print('Potential Boost for ' + key + ' : ' + str(round(PotentialBoostArray[key],5)))
+    #print('')
 
-    print('')
-    for key in PotentialBoostArray:
-        print('Potential Boost for ' + key + ' : ' + str(round(PotentialBoostArray[key],5)))
-    print('')
     if C_1_Changed == False:
         print('Total FD gain at the start : ' + str(round(sum(BoostArray.values()),5)))
     else:
         print('Total FD gained currently : ' + str(round(sum(BoostArray.values()),5) - Damage_Distribution['C_1']))
     print('Total Resources Spent     : ' + str(round(sum(CostArray.values()),0)))
-    print('Total Possible FD gain        : ' + str(round(sum(PotentialBoostArray.values()),5)))
+    #print('Total Possible FD gain        : ' + str(round(sum(PotentialBoostArray.values()),5)))
     print('')
 
     if Toggle_Stuff['ForceMasteryA1234']:
@@ -725,6 +815,7 @@ def Run_Main():
         B_4_Delta_boost = ListSubtractConstant(B_4_boost,Level_Distribution['B_4_Level'])
         C_1_Delta_boost = ListSubtractConstant(C_1_boost,Level_Distribution['C_1_Level'])
         C_2_Delta_boost = ListSubtractConstant(C_2_boost,Level_Distribution['C_2_Level'])
+        C_3_Delta_boost = ListSubtractConstant(C_3_boost,Level_Distribution['C_3_Level'])
         D_1_Delta_boost = ListSubtractConstant(D_1_boost,Level_Distribution['D_1_Level'])
         E_1_Delta_boost = ListSubtractConstant(E_1_boost,Level_Distribution['E_1_Level'])   
 
@@ -741,6 +832,7 @@ def Run_Main():
         B_4_Tcost = Fill_Costs(B_cost,Level_Distribution['B_4_Level'])
         C_1_Tcost = Fill_Costs(C_cost,Level_Distribution['C_1_Level'])
         C_2_Tcost = Fill_Costs(C_cost,Level_Distribution['C_2_Level'])
+        C_3_Tcost = Fill_Costs(C_3_cost,Level_Distribution['C_3_Level'])
         D_1_Tcost = Fill_Costs(D_cost,Level_Distribution['D_1_Level'])
         E_1_Tcost = Fill_Costs(E_cost,Level_Distribution['E_1_Level'])
 
@@ -758,6 +850,7 @@ def Run_Main():
         B_4_BoostOverCost = ListByListDivide(B_4_Delta_boost, B_4_Tcost)
         C_1_BoostOverCost = ListByListDivide(C_1_Delta_boost, C_1_Tcost)
         C_2_BoostOverCost = ListByListDivide(C_2_Delta_boost, C_2_Tcost)
+        C_3_BoostOverCost = ListByListDivide(C_3_Delta_boost, C_3_Tcost)
         D_1_BoostOverCost = ListByListDivide(D_1_Delta_boost, D_1_Tcost)
         E_1_BoostOverCost = ListByListDivide(E_1_Delta_boost, E_1_Tcost)
 
@@ -774,6 +867,7 @@ def Run_Main():
         B_4_BoostOverCost = [[i + 1, val, "B_4"] for i, val in enumerate(B_4_BoostOverCost)]
         C_1_BoostOverCost = [[i + 1, val, "C_1"] for i, val in enumerate(C_1_BoostOverCost)]
         C_2_BoostOverCost = [[i + 1, val, "C_2"] for i, val in enumerate(C_2_BoostOverCost)]
+        C_3_BoostOverCost = [[i + 1, val, "C_3"] for i, val in enumerate(C_3_BoostOverCost)]
         D_1_BoostOverCost = [[i + 1, val, "D_1"] for i, val in enumerate(D_1_BoostOverCost)]
         E_1_BoostOverCost = [[i + 1, val, "E_1"] for i, val in enumerate(E_1_BoostOverCost)]
 
@@ -839,11 +933,12 @@ def Run_Main():
         B_4_BoostOverCost_Filtered = SequentialFilter(B_4_BoostOverCost)
         C_1_BoostOverCost_Filtered = SequentialFilter(C_1_BoostOverCost)
         C_2_BoostOverCost_Filtered = SequentialFilter(C_2_BoostOverCost)
+        C_3_BoostOverCost_Filtered = SequentialFilter(C_3_BoostOverCost)
         D_1_BoostOverCost_Filtered = SequentialFilter(D_1_BoostOverCost)
         E_1_BoostOverCost_Filtered = SequentialFilter(E_1_BoostOverCost)
 
         # fuse all the lists
-        MegaList = A_1_BoostOverCost_Filtered + A_2_BoostOverCost_Filtered + A_3_BoostOverCost_Filtered + A_4_BoostOverCost_Filtered + B_1_BoostOverCost_Filtered + B_2_BoostOverCost_Filtered + B_3_BoostOverCost_Filtered + B_4_BoostOverCost_Filtered +  C_1_BoostOverCost_Filtered +  C_2_BoostOverCost_Filtered + D_1_BoostOverCost_Filtered + E_1_BoostOverCost_Filtered
+        MegaList = A_1_BoostOverCost_Filtered + A_2_BoostOverCost_Filtered + A_3_BoostOverCost_Filtered + A_4_BoostOverCost_Filtered + B_1_BoostOverCost_Filtered + B_2_BoostOverCost_Filtered + B_3_BoostOverCost_Filtered + B_4_BoostOverCost_Filtered + C_1_BoostOverCost_Filtered + C_2_BoostOverCost_Filtered + C_3_BoostOverCost_Filtered + D_1_BoostOverCost_Filtered + E_1_BoostOverCost_Filtered
         # sort by efficiency
         MegaList = sorted(MegaList, key=lambda x: x[1], reverse = True)
         # ListPrint(MegaList)
@@ -890,6 +985,10 @@ def Run_Main():
             Level_Distribution['C_2_Level'] = MegaList[0][0]
             BoostArray['C_2'] = C_2_boost[Level_Distribution['C_2_Level'] - 1]
             CostArray['C_2'] = sum_entries_up_to_number(C_cost,Level_Distribution['C_2_Level'] - 1)
+        elif MegaList[0][2] == "C_3":
+            Level_Distribution['C_3_Level'] = MegaList[0][0]
+            BoostArray['C_3'] = C_3_boost[Level_Distribution['C_3_Level'] - 1]
+            CostArray['C_3'] = sum_entries_up_to_number(C_3_cost,Level_Distribution['C_3_Level'] - 1)
         elif MegaList[0][2] == "D_1":
             Level_Distribution['D_1_Level'] = MegaList[0][0]
             BoostArray['D_1'] = D_1_boost[Level_Distribution['D_1_Level'] - 1]
@@ -1219,8 +1318,8 @@ def Run_Main():
     min_canvas_width = grid_width * (spacing + image_size) + 100
     canvas_width = max(min_canvas_width, round(aspect_ratio * canvas_height))
         
-    # Get the current working directory
-    current_directory = os.getcwd()
+    # Resolve assets beside this script, independent of the launch working directory.
+    current_directory = os.path.dirname(os.path.abspath(__file__))
 
     # Construct paths for image files
     image_A_1 = Image.open(os.path.join(current_directory, "A_1.png"))
@@ -1233,13 +1332,14 @@ def Run_Main():
     image_B_4 = Image.open(os.path.join(current_directory, "B_4.png"))
     image_C_1 = Image.open(os.path.join(current_directory, "C_1.png"))
     image_C_2 = Image.open(os.path.join(current_directory, "C_2.png"))
+    image_C_3 = Image.open(os.path.join(current_directory, "C_3.png"))
     image_D_1 = Image.open(os.path.join(current_directory, "D_1.png"))
     image_E_1 = Image.open(os.path.join(current_directory, "E_1.png"))
     image_Stat = Image.open(os.path.join(current_directory, "Stat.png"))
     image_Stat_2 = Image.open(os.path.join(current_directory, "Stat II.png"))
     image_Stat_3 = Image.open(os.path.join(current_directory, "Stat III.png"))
 
-    background_image = Image.open("Background.png")
+    background_image = Image.open(os.path.join(current_directory, "Background.png"))
 
     # Create a blank canvas with the same size as the background image
     canvas = Image.new("RGB", (canvas_width, canvas_height))
@@ -1353,6 +1453,8 @@ def Run_Main():
                 canvas.paste(image_C_1.resize((image_size, image_size)), (x, y))
             elif Compressed_Final_List[entry][2] == "C_2":
                 canvas.paste(image_C_2.resize((image_size, image_size)), (x, y))
+            elif Compressed_Final_List[entry][2] == "C_3":
+                canvas.paste(image_C_3.resize((image_size, image_size)), (x, y))
             elif Compressed_Final_List[entry][2] == "D_1":
                 canvas.paste(image_D_1.resize((image_size, image_size)), (x, y))
             elif Compressed_Final_List[entry][2] == "E_1":
@@ -1396,7 +1498,7 @@ def Run_Main():
             break
 
     # Save the final canvas image
-    canvas.save("Optimized.png")
+    canvas.save(os.path.join(current_directory, "Optimized.png"))
 
     # Optionally, display the image
     canvas.show()
